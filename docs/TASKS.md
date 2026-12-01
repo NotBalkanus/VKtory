@@ -509,8 +509,9 @@ to translate or compile new shaders are exempt and reported separately.
   breakup is not this item's: its four F9 marks (2026-12-01) all landed on 57-237 ms frame stalls (one
   655 ms into a frame) while the convolution compute stayed at or under 2 ms, and an 85 ms PipeWire buffer
   changed nothing (`docs/learnings/dsp-convolve.md`) — it belongs to the slow-frame and streaming topics.
-- **Next:** the gain A/B (1.0 against the fork's 2.0, by ear — the capture tool is Windows-only); then read
-  the schedule block's word 0xFFFFACE1 for the hardware's scaling and settle the default.
+- **Next:** settle the gain from the hardware, not by ear (rule 15): read the schedule block's word 0xFFFFACE1 for
+  the hardware's scaling, or compare against a console reference; then make it a constant and drop
+  `VICTORY_DSP_GAIN`.
 - **Start:** `crates/victory-hle/src/modules/dsp.rs`, then `audio.rs`.
 
 ---

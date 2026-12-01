@@ -91,7 +91,12 @@ pub(super) struct Convolver {
 impl Convolver {
     /// `None` when the response is not in the layout described above.
     pub(super) fn new(ir: &[f32]) -> Option<Self> {
-        if ir.is_empty() || ir.len() % N != 0 {
+        if ir.is_empty() || !ir.len().is_multiple_of(N) {
+            return None;
+        }
+        if !avx2_fma() {
+            // The launcher requires AVX2; a CPU without FMA is deliberately unhandled (rule 36).
+            crate::loud::fail("audio DSP: no AVX2+FMA on this CPU, convolutions left silent (deliberately unhandled)", String::new);
             return None;
         }
         let mut blocks = ir.len() / N;
@@ -190,39 +195,26 @@ impl Convolver {
 /// Adds one response window's spectrum into the output spectrum, bin for
 /// bin: `yr += xr*hr - xi*hi`, `yi += xr*hi + xi*hr`. The dominant per-block
 /// cost (parts x 1024 complex MACs; the two 2048-point FFTs are ~18x less at
-/// a 1100-window reverb), so it runs eight bins at a time under AVX2+FMA,
-/// detected once at first use. The launcher refuses to run without AVX2
-/// (apps/victory run.rs), so the game always takes the wide path; the scalar
-/// path keeps other builds honest. Bins, not windows, are the vector lanes,
+/// a 1100-window reverb), so it runs eight bins at a time under AVX2+FMA.
+/// The launcher refuses to run without AVX2 (apps/victory run.rs) and
+/// `Convolver::new` checks FMA too, so there is no other path (rule 36; the
+/// scalar loop is the tests' reference). Bins, not windows, are the vector lanes,
 /// so each bin still sums over k in the scalar order: the results differ
 /// from scalar only by FMA contraction, which rounds tighter, not wider.
 fn mac(yr: &mut [f32], yi: &mut [f32], xr: &[f32], xi: &[f32], hr: &[f32], hi: &[f32]) {
     debug_assert_eq!(yr.len(), B);
-    #[cfg(target_arch = "x86_64")]
-    if avx2_fma() {
-        // SAFETY: avx2_fma() checked AVX2 and FMA on this CPU.
-        unsafe { mac_avx2(yr, yi, xr, xi, hr, hi) };
-        return;
-    }
-    mac_scalar(yr, yi, xr, xi, hr, hi);
+    // SAFETY: `Convolver::new` refused to make a convolver without AVX2 and FMA.
+    unsafe { mac_avx2(yr, yi, xr, xi, hr, hi) };
 }
 
 /// AVX2+FMA on this CPU, decided once (`is_x86_feature_detected` reads an
 /// atomic per call).
 fn avx2_fma() -> bool {
-    #[cfg(target_arch = "x86_64")]
-    {
-        static AVX2: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *AVX2.get_or_init(|| {
-            std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma")
-        })
-    }
-    #[cfg(not(target_arch = "x86_64"))]
-    {
-        false
-    }
+    static AVX2: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *AVX2.get_or_init(|| std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma"))
 }
 
+#[cfg(test)]
 fn mac_scalar(yr: &mut [f32], yi: &mut [f32], xr: &[f32], xi: &[f32], hr: &[f32], hi: &[f32]) {
     for bin in 0..B {
         yr[bin] += xr[bin] * hr[bin] - xi[bin] * hi[bin];
@@ -230,7 +222,6 @@ fn mac_scalar(yr: &mut [f32], yi: &mut [f32], xr: &[f32], xi: &[f32], hr: &[f32]
     }
 }
 
-#[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2,fma")]
 unsafe fn mac_avx2(yr: &mut [f32], yi: &mut [f32], xr: &[f32], xi: &[f32], hr: &[f32], hi: &[f32]) {
     use std::arch::x86_64::*;
@@ -346,19 +337,9 @@ mod tests {
             let (mut yr2, mut yi2) = ([0f32; B], [0f32; B]);
             for _ in 0..parts {
                 mac_scalar(&mut yr1, &mut yi1, &xr, &xi, &hr, &hi);
-                #[cfg(target_arch = "x86_64")]
-                {
-                    if avx2_fma() {
-                        // SAFETY: avx2_fma() checked AVX2 and FMA on this CPU.
-                        unsafe { mac_avx2(&mut yr2, &mut yi2, &xr, &xi, &hr, &hi) };
-                    } else {
-                        mac_scalar(&mut yr2, &mut yi2, &xr, &xi, &hr, &hi);
-                    }
-                }
-                #[cfg(not(target_arch = "x86_64"))]
-                {
-                    mac_scalar(&mut yr2, &mut yi2, &xr, &xi, &hr, &hi);
-                }
+                assert!(avx2_fma(), "the tests need AVX2+FMA, as the game does");
+                // SAFETY: checked just above.
+                unsafe { mac_avx2(&mut yr2, &mut yi2, &xr, &xi, &hr, &hi) };
             }
             for bin in 0..B {
                 assert!((yr1[bin] - yr2[bin]).abs() < 1e-4 * yr1[bin].abs().max(1.0), "yr bin {bin}");

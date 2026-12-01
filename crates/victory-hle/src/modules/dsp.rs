@@ -136,9 +136,6 @@ pub struct Stream {
     status: Box<Status>,
     /// The stream's worker: set for a stream whose convolution is computed.
     worker: Option<WorkerHandle>,
-    /// The stream's convolution, only touched on the title's thread when
-    /// the worker failed to start (the fallback path computes there).
-    convolver: Option<std::sync::Arc<std::sync::Mutex<convolve::Convolver>>>,
 }
 
 /// How many blocks may sit queued for a stream's worker before a submit
@@ -379,9 +376,9 @@ pub extern "system" fn XDspActivate(
     // reuse its buffer once activation returns, and the console's
     // coprocessor holds its own copy by activate time), and the parse plus
     // the ~4 parts x 4 KB of allocations happen on the worker, not on this
-    // thread (rule 11). A worker that cannot be started leaves the
-    // convolution to this thread at submit (the fallback path), counted.
-    let (worker, convolver) = if computed {
+    // thread (rule 11). A worker that cannot be started is deliberately
+    // unhandled (rule 36): the stream stays silent, loudly.
+    let worker = if computed {
         // SAFETY: the title's description says the impulse response holds this many floats.
         let copy: Box<[f32]> = unsafe { std::slice::from_raw_parts(ir, ir_floats as usize) }.into();
         let (send, recv) = std::sync::mpsc::sync_channel::<Task>(QUEUE);
@@ -397,23 +394,15 @@ pub extern "system" fn XDspActivate(
                 if worker.send.send(Task::Build(copy)).is_err() {
                     crate::loud::fail("audio DSP: a stream's convolution worker is gone", || "right after the spawn".into());
                 }
-                (Some(worker), None)
+                Some(worker)
             }
             Err(e) => {
-                crate::loud::fail("audio DSP: a stream's convolution worker failed to start, computed on the title's thread", || format!("{e}"));
-                match convolve::Convolver::new(&copy) {
-                    Some(c) => (None, Some(std::sync::Arc::new(std::sync::Mutex::new(c)))),
-                    None => {
-                        crate::loud::fail("audio DSP: a convolution's impulse response is not in the coprocessor's layout, left silent", || {
-                            format!("ir {} floats, len not a multiple of {}", ir_floats, convolve::N)
-                        });
-                        (None, None)
-                    }
-                }
+                crate::loud::fail("audio DSP: a stream's convolution worker failed to start, left silent (deliberately unhandled)", || format!("{e}"));
+                None
             }
         }
     } else {
-        (None, None)
+        None
     };
     tracing::debug!(
         kind,
@@ -435,7 +424,6 @@ pub extern "system" fn XDspActivate(
             result: S_OK,
         }),
         worker,
-        convolver,
     });
     // SAFETY: checked non-null.
     unsafe {
@@ -532,20 +520,8 @@ pub extern "system" fn XDspSubmitCommand(
             _ => unreachable!("the task sent above is always a Block"),
         }
     } else if !command.output.is_null() {
-        if !command.input.is_null() && let Some(convolver) = stream.convolver.as_ref() {
-            // The worker failed to start: compute here (the fallback path).
-            // SAFETY: the title's input and output buffers each hold one block of the stream.
-            let (input, output) = unsafe {
-                (std::slice::from_raw_parts(command.input, samples), std::slice::from_raw_parts_mut(command.output, samples))
-            };
-            let mut convolver = convolver.lock().unwrap_or_else(|e| e.into_inner());
-            let start = std::time::Instant::now();
-            convolver.process(input, output, command.gains[0] * gain());
-            record_convolve_time(start.elapsed());
-        } else {
-            // SAFETY: the title's output buffer holds one block of the stream.
-            unsafe { std::ptr::write_bytes(command.output, 0, samples) };
-        }
+        // SAFETY: the title's output buffer holds one block of the stream.
+        unsafe { std::ptr::write_bytes(command.output, 0, samples) };
         complete(status);
     } else {
         // No output buffer: nothing to write, but the command still
