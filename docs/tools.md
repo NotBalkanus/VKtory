@@ -311,6 +311,25 @@ after every game run"). `tools/play.sh` runs it when the game exits (`LOUD_ISSUE
 - `vk-scopetest`: on-card memory-scope probe (known-wrong). `vk-texdiff`, `vk-restore-test`,
   `vk-store` *(to complete: question + command each)*.
 
+### One-mutable-binding descriptor heap probe (vk-mutprobe, 2026-12-01)
+- **Answers:** whether set 0's seven typed bindings can become one `VK_DESCRIPTOR_TYPE_MUTABLE_EXT` binding
+  (docs/TASKS.md "Descriptor heap as one array", issue #57): extension/feature/`VK_EXT_descriptor_heap`
+  presence, per-type descriptor sizes, the one-binding layout's size against `layout::make`'s, whether the
+  real 3,342,336-slot buffer allocates device local and BAR-mapped, and - by dispatching a test shader - how
+  one mutable slot serves every access kind, what `vkGetDescriptorEXT` for `MUTABLE_EXT` returns, where
+  concrete-type descriptors must sit in the slot, the null forms, and the ACO assembly that shows the
+  driver's own descriptor loads. Answers so far on the reference card: in the tool's output header (learnings
+  descriptor-heap-array.md). No game run.
+- **Run:** `cargo run -p vkback --bin vk-mutprobe` (needs `spirv-as` on PATH; `--asm <file>` writes the test
+  shader's ACO assembly). Under the validation layer for the VVL view: the rule-35 environment variables
+  around it. Cross-family reads (an image descriptor's bytes through a buffer op) fault the GPU; the tool
+  only dispatches same-family reads and one valid descriptor per slot.
+- **Where:** vkback `src/bin/vk-mutprobe.rs` (self-contained device, the test SPIR-V in the file).
+- **Cost:** seconds; the sizes section allocates the full 102 MiB layout briefly.
+- **Limits:** RADV/GFX12 only in what it proves (the payload layout is the driver's); the mutable-typed
+  `vkGetDescriptorEXT` route is dumped, not dispatched (a half-written slot's buffer address is garbage and
+  faults).
+
 ## Vulkan API misuse
 
 ### Vulkan validation run (AGENTS.md rule 35)

@@ -46,6 +46,7 @@ running-the-game.md (how to run), then your topic.
 | --- | --- |
 | [geometry.md](geometry.md) | Buildings and characters: buffer views cut at umem mapping ends (sparse windows), bindless slots never sent, culling chain, sparse cost |
 | [heap-sync.md](heap-sync.md) | Standalone victory-gpu sends every heap slot (the HostHeap was never made); staging heaps out of the descriptor index space |
+| [descriptor-heap-array.md](descriptor-heap-array.md) | One mutable binding for the descriptor heap (issue #57): the probe answers (slot = one descriptor, no sub-offsets, sizes, payload matrix, cross-family fault, nulls, VVL clean) |
 | [title-crash.md](title-crash.md) | The title crash at +0x4e9b54a/+0x4e9b578/+0x4e9b645: a use-after-release of an upload chunk's node list; what is ruled out, the open lead |
 | [perf-spikes.md](perf-spikes.md) | Renderer frame time and spikes: perf hand-offs 1-3, slot-read regression fixed, profiling setup, write_view as the next cost |
 | [dstorage.md](dstorage.md) | DirectStorage in the stream-in: per-request stage log, the guards-lock notice cost, slow-disk periods; DS falling behind does not make the long frames (row 6s2) |
