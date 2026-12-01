@@ -488,14 +488,29 @@ to translate or compile new shaders are exempt and reported separately.
 
 ### Player voice silent in phone calls
 - **Goal:** the player character's lines play during phone calls.
-- **Known:** caller voice and ring tones play; no audio warning in the log. Hypothesis: the call voice goes through
-  a DSP effect (phone filter submix) or a speech decode path that is not served. Log every audio coprocessor command
-  kind and DSP effect setup around a call.
-- **Lead (fork sync 2026-11-30):** our DSP module (`dsp.rs`) completes every convolution with silence, and another
-  fork found that the world's speakers (TVs, phone calls) go through those convolutions alone; computing mono
-  1024-frame convolutions brought them back there. Do it our way: the output scaling comes from the hardware's
-  definition or a console reference, never tuned by ear; the kinds still not computed (stereo, 512-frame, other
-  transforms) fail loudly instead of returning silence. Reverb returns are dry for the same reason.
+- **Known:** caller voice and ring tones play; no audio warning in the log. The world's speakers (TVs, phone
+  calls) and the reverb returns go through the audio DSP's convolutions alone; our DSP module completed every
+  convolution with silence, so they were silent.
+- **Done (2026-11-30, verified in the game the same evening):** mono 1024-frame convolutions are computed,
+  ported from trustno1 eca45ac / foxhound 4349ab56e (`docs/learnings/fork-compare.md`); the impulse-response
+  layout and the algorithm are written down in `docs/learnings/dsp-convolve.md`. Left silent loudly (counted
+  at activation, `crate::loud`) instead of silently: stereo and 512-frame convolutions, other block
+  transforms, an impulse response not in the coprocessor's layout, and non-finite words in a response or a
+  block's input. Scaling is the textbook 1/2048 (`VICTORY_DSP_GAIN`, default 1); the fork's by-ear 2.0 was
+  refused per rule 15. A session runs ~9-10 streams at once, which cost ~40 % duty on the title's audio
+  thread (mean 1.2-1.4 ms a block) and broke the audio up — the work now runs on one worker thread per
+  stream (`victory-dsp-convolve`): the worker builds the convolution from the response's activation-time
+  copy (parse and allocations off the audio thread), computes the queued blocks, and publishes the
+  completion after the output, exactly the tolerance the title's status-block polling is built on ("one
+  block later", late commands counted as overruns); the title's audio thread only copies the input into the
+  queue. Verified in the game (23:39 run): mean 110-220 µs a block on the workers, ~10 % aggregate duty, no
+  worker failures. The MAC loop is AVX2+FMA (1.7x; the loop is memory-bound). Per-block compute time is
+  logged every ~10 s (`audio DSP convolve:` line) against the 21.3 ms block budget. The remaining slight
+  breakup is not this item's: its four F9 marks (2026-12-01) all landed on 57-237 ms frame stalls (one
+  655 ms into a frame) while the convolution compute stayed at or under 2 ms, and an 85 ms PipeWire buffer
+  changed nothing (`docs/learnings/dsp-convolve.md`) — it belongs to the slow-frame and streaming topics.
+- **Next:** the gain A/B (1.0 against the fork's 2.0, by ear — the capture tool is Windows-only); then read
+  the schedule block's word 0xFFFFACE1 for the hardware's scaling and settle the default.
 - **Start:** `crates/victory-hle/src/modules/dsp.rs`, then `audio.rs`.
 
 ---

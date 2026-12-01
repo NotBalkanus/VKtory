@@ -304,13 +304,16 @@ a sample is suspect: repeat without `VICTORY_STACKS` before reading it as the ti
   (greenfield/save).
 - **Cost:** nothing measurable (a few lines per save). **Limits:** drops lines if stderr stalls (counted).
 
-### victory-hle unit tests under wine (xtest.sh)
+### victory-hle unit tests under wine
 - **Answers:** whether victory-hle's lib tests pass (they only build for Windows with `--features diagnostics`).
-- **Run:** build `tools/lock.sh build save-xtest cargo xwin test --no-run -p victory-hle --features diagnostics --target
-  x86_64-pc-windows-msvc -j 6 > <scratch>/save-fix/xtest-build.log 2>&1`, then `<scratch>/save-fix/xtest.sh
-  [filter]` (`W=<worktree>`; output in xtest-out.txt). Needs the untracked victory-loader `pool_sites.rs` in the
-  worktree (copy from VIctory-gf-mainmerge).
-- **Cost:** ~2-5 min build, ~10 s run, no GPU lock. **Limits:** the NTFS link-limit test always fails under wine.
+- **Run:** `CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER=$PWD/tools/proton-run.sh cargo xwin test -p victory-hle
+  --lib --features diagnostics --target x86_64-pc-windows-msvc -j 6` (a test-name filter goes after `--`).
+  When the worktree is on a path this wine cannot see (a `/run/host/...` mount), build with `--no-run`, copy
+  the exes from `target/x86_64-pc-windows-msvc/debug/deps/` into a `$HOME` directory and run
+  `tools/proton-run.sh <dir>/victory_hle-*.exe` (and the `tests/*-*.exe` binaries) from there.
+- **Cost:** ~2-5 min build, ~10 s run, no GPU lock. **Limits:** the NTFS link-limit test always fails under
+  wine (it needs a real NTFS temp folder); 2026-12-01: 169 passed, that 1 failed, 2 ignored, the three
+  integration tests pass.
 
 ## Standalone Vulkan tools (greenfield/tools)
 - `vk-replay <capture> --containers DIR --present N` replays a captured present using the capture's
