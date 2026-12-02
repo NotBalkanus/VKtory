@@ -6,12 +6,14 @@
 //! to the GPU as a `VkBuffer` with a device address. See README.md.
 
 #![deny(unsafe_op_in_unsafe_fn)]
+mod device;
 mod driver;
 mod freelist;
 pub mod lookup;
 mod bindlog;
 /// The bind log (`UMEM_BINDLOG`) for the renderer's own lines on the same clock (`bindlog_line`).
 pub use bindlog::{dropped as bindlog_dropped, line as bindlog_line, on as bindlog_on};
+pub use device::choose_device;
 pub mod memreport;
 pub mod census;
 pub mod lockwait;
@@ -158,7 +160,7 @@ pub struct Config {
     pub vram_headroom: u64,
     /// Artificial cap on VRAM bytes this library holds (tests, or a hard budget).
     pub vram_limit: Option<u64>,
-    /// Index into the physical device list; default: first discrete GPU.
+    /// Index into the physical device list; default: [`choose_device`] (RADV, discrete preferred).
     pub device_index: Option<usize>,
     /// Enable every Vulkan 1.0-1.3 feature the device offers (a renderer shares this device).
     pub full_features: bool,
@@ -503,8 +505,7 @@ impl Memory {
             let pdevs = instance.enumerate_physical_devices()?;
             let pdev = match cfg.device_index {
                 Some(i) => *pdevs.get(i).ok_or(Error::Setup("no such device".into()))?,
-                None => *pdevs.iter().find(|p| instance.get_physical_device_properties(**p).device_type
-                    == vk::PhysicalDeviceType::DISCRETE_GPU).ok_or(Error::Setup("no discrete GPU".into()))?,
+                None => choose_device(&instance)?,
             };
             let avail = instance.enumerate_device_extension_properties(pdev)?;
             let has = |n: &std::ffi::CStr| avail.iter().any(|e| e.extension_name_as_c_str().map(|x| x == n).unwrap_or(false));
