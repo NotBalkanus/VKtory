@@ -64,9 +64,11 @@ checkpoint does not show a comparable picture in Series S mode). A later identic
 was not stable: it rendered at 30 fps for ~30 s and then ended with `vkQueueBindSparse failed for
 batch 8821 (11 binds): ERROR_DEVICE_LOST`. The 150 s result is one observation, not a guarantee.
 
-The benchmark run also has no `in the world at` marker: `autopress` needs three samples of >= 1000
-draws/frame, while this scene reports only 4-37, so `frames.py --require-world` refuses the trace.
-World-relative frame numbers need a scene-specific marker on this machine.
+The benchmark run also has no valid `in the world at` marker: `autopress` needs three samples of
+>= 1000 draws/frame, while the runs only show 4-37 draws/frame. An attempted marker derived from
+those low draw counts was wrong — the title never loaded into the world — so the 1799-frame /
+33.3 ms report from that trace is an early screen, not a benchmark. World-relative frame numbers
+need a confirmed world load (scripted A/Enter past the notices) and a marker tied to that point.
 
 Baseline for any memory fix: build 9fb8185, boat save, GE-Proton11-15, 1920x1080, Series X,
 no code change. Compare interleaved runs (A B B A) with the kernel journal error count, the
