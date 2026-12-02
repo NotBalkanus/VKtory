@@ -60,7 +60,13 @@ stalls 5.6 s, 1.1 M pages swapped out and 256 MB of this process swapped. This i
 exhaustion on a shared-memory APU, not a shader or picture fault. The same binary and checkpoint
 under `VKTORY_CONSOLE=series-s` ran 150 s at 30.0 fps / 33.3 ms median, 37 draws a frame,
 no device loss and no loud errors (the F9 frames captured there were a flat green clear, so the
-checkpoint does not show a comparable picture in Series S mode).
+checkpoint does not show a comparable picture in Series S mode). A later identical Series S run
+was not stable: it rendered at 30 fps for ~30 s and then ended with `vkQueueBindSparse failed for
+batch 8821 (11 binds): ERROR_DEVICE_LOST`. The 150 s result is one observation, not a guarantee.
+
+The benchmark run also has no `in the world at` marker: `autopress` needs three samples of >= 1000
+draws/frame, while this scene reports only 4-37, so `frames.py --require-world` refuses the trace.
+World-relative frame numbers need a scene-specific marker on this machine.
 
 Baseline for any memory fix: build 9fb8185, boat save, GE-Proton11-15, 1920x1080, Series X,
 no code change. Compare interleaved runs (A B B A) with the kernel journal error count, the
