@@ -14,8 +14,7 @@ fn bind_cost_per_bind_against_per_page() {
         let entry = ash::Entry::load().unwrap();
         let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
         let inst = entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None).unwrap();
-        let pdev = *inst.enumerate_physical_devices().unwrap().iter()
-            .find(|p| inst.get_physical_device_properties(**p).device_type == vk::PhysicalDeviceType::DISCRETE_GPU).unwrap();
+        let pdev = umem::choose_device(&inst).unwrap();
         let qfs = inst.get_physical_device_queue_family_properties(pdev);
         let fam = (0..qfs.len() as u32).filter(|&i| qfs[i as usize].queue_flags.contains(vk::QueueFlags::SPARSE_BINDING)).nth(1)
             .unwrap_or(0);
@@ -97,8 +96,7 @@ fn bind_cost_is_per_buffer() {
         let entry = ash::Entry::load().unwrap();
         let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
         let inst = entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None).unwrap();
-        let pdev = *inst.enumerate_physical_devices().unwrap().iter()
-            .find(|p| inst.get_physical_device_properties(**p).device_type == vk::PhysicalDeviceType::DISCRETE_GPU).unwrap();
+        let pdev = umem::choose_device(&inst).unwrap();
         let qfs = inst.get_physical_device_queue_family_properties(pdev);
         let fam = (0..qfs.len() as u32).filter(|&i| qfs[i as usize].queue_flags.contains(vk::QueueFlags::SPARSE_BINDING)).nth(1)
             .unwrap_or(0);

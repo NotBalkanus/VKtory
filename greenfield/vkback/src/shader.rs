@@ -188,10 +188,9 @@ impl Host {
             let entry = ash::Entry::load().map_err(|e| e.to_string())?;
             let app = ash::vk::ApplicationInfo::default().api_version(ash::vk::make_api_version(0, 1, 3, 0));
             let instance = entry.create_instance(&ash::vk::InstanceCreateInfo::default().application_info(&app), None).map_err(e)?;
-            let host = instance.enumerate_physical_devices().map_err(e).and_then(|d| {
-                let p = d.into_iter().find(|&p| instance.get_physical_device_properties(p).device_type == ash::vk::PhysicalDeviceType::DISCRETE_GPU);
-                Host::of(&instance, p.ok_or("no discrete GPU")?)
-            });
+            let host = umem::choose_device(&instance)
+                .map_err(|e| e.to_string())
+                .and_then(|p| Host::of(&instance, p));
             instance.destroy_instance(None);
             host
         }

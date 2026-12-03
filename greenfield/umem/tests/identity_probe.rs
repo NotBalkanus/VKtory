@@ -2,6 +2,7 @@
 mod common;
 use ash::vk;
 use common::*;
+use std::time::Instant;
 use umem::*;
 
 struct Got { mem: vk::DeviceMemory, buf: vk::Buffer, da: u64, fd: i32 }
@@ -53,6 +54,41 @@ fn free(h: &Harness, g: &Got) {
 }
 
 const BIAS: u64 = 0xffff_a000_0000_0000;
+
+/// CPU bandwidth through each kind's dma-buf mapping, on the machine running the test.
+/// The VRAM 0.02 GB/s figure in docs/learnings/memory-placement.md came from a discrete card;
+/// on a shared-memory APU "VRAM" is carved out of the same RAM and may be much faster to read.
+/// Prerequisite for changing placement on integrated GPUs. No sparse window or GPU work.
+#[test]
+fn cpu_bandwidth_by_kind() {
+    let h = harness(small_cfg());
+    let len = 64 * MIB as usize;
+    unsafe {
+        for (i, kind) in Kind::ALL.into_iter().enumerate() {
+            let want = BIAS.wrapping_add(0x1000_0000_0000 + i as u64 * 0x1000_0000);
+            let g = match alloc_at(&h, kind, len as u64, want, None) {
+                Ok(g) => g,
+                Err(e) => { println!("  {kind:?}: {e}"); continue; }
+            };
+            let p = libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_SHARED, g.fd, 0) as usize;
+            assert_ne!(p, libc::MAP_FAILED as usize);
+            let t = Instant::now();
+            std::ptr::write_bytes(p as *mut u8, 0x5a, len);
+            let write = len as f64 / t.elapsed().as_secs_f64() / 1e9;
+            let words = std::slice::from_raw_parts(p as *const u64, len / 8);
+            let t = Instant::now();
+            let mut s = 0u64;
+            for x in words { s = s.wrapping_add(*x); }
+            std::hint::black_box(s);
+            let read = len as f64 / t.elapsed().as_secs_f64() / 1e9;
+            println!("  {kind:?}: write {write:.2} GB/s, read {read:.2} GB/s (64 MiB, dma-buf mapping)");
+            libc::munmap(p as *mut _, len);
+            free(&h, &g);
+        }
+    }
+}
+
 #[test]
 fn probe_identity_exact() { probe(0); }
 #[test]

@@ -354,12 +354,7 @@ fn main() -> Result<(), String> {
         let entry = ash::Entry::load().map_err(|er| er.to_string())?;
         let app = vk::ApplicationInfo::default().api_version(vk::make_api_version(0, 1, 3, 0));
         let instance = entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None).map_err(e)?;
-        let phys = instance
-            .enumerate_physical_devices()
-            .map_err(e)?
-            .into_iter()
-            .find(|&p| instance.get_physical_device_properties(p).device_type == vk::PhysicalDeviceType::DISCRETE_GPU)
-            .ok_or("no discrete GPU")?;
+        let phys = umem::choose_device(&instance).map_err(|e| e.to_string())?;
         let name = instance
             .get_physical_device_properties(phys)
             .device_name_as_c_str()

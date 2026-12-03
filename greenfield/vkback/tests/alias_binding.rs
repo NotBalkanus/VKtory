@@ -26,9 +26,7 @@ fn two_types_on_one_mutable_binding() {
         let instance = match entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None) {
             Ok(i) => i, Err(e) => { eprintln!("no instance: {e}"); return; }
         };
-        let Some(phys) = instance.enumerate_physical_devices().unwrap().into_iter()
-            .find(|&p| instance.get_physical_device_properties(p).device_type == vk::PhysicalDeviceType::DISCRETE_GPU)
-        else { eprintln!("no discrete gpu"); return; };
+        let phys = match umem::choose_device(&instance) { Ok(p) => p, Err(e) => { eprintln!("{e}"); return; } };
         let mut f2 = vk::PhysicalDeviceFeatures2::default();
         let mut mdf = vk::PhysicalDeviceMutableDescriptorTypeFeaturesEXT::default();
         let mut dbf = vk::PhysicalDeviceDescriptorBufferFeaturesEXT::default();
