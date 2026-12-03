@@ -421,6 +421,15 @@ to translate or compile new shaders are exempt and reported separately.
   freed, so once a new GTT block pushed usage past the line it stayed past, and every texture after that was refused
   (black) for the rest of the session. One player run before: 0 -> 1.4 million refusals; four runs after: none
   (`docs/learnings/tex-letgo.md`). Not shown to be the whole cause: next, a 30+ minute run on main after 1325b2f.
+  **Census (2026-12-03, fork main `d9fd712`, diagnostic-only counter in `VKtory-capture/bin-lifetime2`):**
+  after world+60 s, ~1,900 placed copies have been unnamed >60 s while their first page is still mapped,
+  all in **GTT (~91 MB)**; VRAM and named copies are **0**. The count is stable over a 4-minute window
+  (`longsession-short/`) and, differenced across the earlier 30-minute run (`longsession-main2/`, the first
+  build of the counter accumulated per window), grows from ~3,800 to ~5,400 per 60-present window while
+  the bytes stay ~86-91 MB. This is the shape the idle sweep cannot reach: GTT stays under its line, so
+  `residency::let_go_from` returns early; stale slot names are **not** the cause. Fix territory: a bounded,
+  line-independent age sweep with `reproducible()` guards restored, plus a single `forget(id)` for all maps.
+  Do not merge the counter itself.
 - **Start:** `greenfield/vkback/src/residency.rs`, `greenfield/vkback/src/srclife.rs`,
   `greenfield/vkback/src/placed.rs`; `docs/learnings/memory-timeline.md`, `docs/learnings/tex-letgo.md`.
 

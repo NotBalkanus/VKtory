@@ -80,3 +80,18 @@ loss repeats, first capture the look-back ring (`VKB_TLCAP=log`) and 60-frame bu
 If a probe names the writer, instrument that buffer (or add the optional native-resolution hair crop
 to `present/lookback.rs`, off by default). Do not disable stochastic transparency, force a refresh
 every frame, or re-introduce the view clamp as a "fix".
+
+## Look-back ring (added 2026-12-03)
+
+Scripted `F9` via `VICTORY_KEYS_FILE` works when it is the only trigger (earlier stalls came from
+combining it with `shot.dump`/`shot.texcheck`). Two runs on merged main `d9fd712`:
+
+- `VKB_TLCAP=log` (`f9-test/`): `tlcap.py --ring --thr 2` flags 22 frames with one-frame 32x32 block
+  changes in the head/hair area (blocks x 0-5, y 7-15) by 5-6 luma. This confirms the effect in the
+  look-back path without any extra per-frame copies.
+- `VKB_TLCAP=1` (`f9-stage/`): the stage ring records the 80x45 tile images (R8_UINT flags and four
+  R32_UINT masks). One-frame texel flips occur in those images on most of the same presents, but a
+  coordinate decode of the stage bin shows only **0-4 of ~20-66** flipped texels fall in the hair's
+  tile region (x < 14, y >= 30 of 80x45); the rest cluster around x 39-49 / y 0-22. So the tile pass
+  does not specifically explain the hair change — its small per-frame jitter noise is present everywhere.
+  `VKB_TLCAP=1` adds barriers and can hide a race; the `log` run is the control.
