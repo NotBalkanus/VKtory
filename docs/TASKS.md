@@ -353,6 +353,24 @@ to translate or compile new shaders are exempt and reported separately.
   without a render target) may have fixed it, so retest on current main first.
 - **Start:** `docs/learnings/running-the-game.md` (captures), `greenfield/vkback/src/pixprobe.rs`.
 
+### Foreground hair brightness flicker (open, 2026-12-03)
+- **Goal:** the ponytail in the house free-roam view holds a stable brightness across consecutive frames.
+- **Seen on:** `0a4f361`, `891075b`, `250c459` (PR #1 revert) and `d9fd712`. It is **not** caused by
+  PR #1; that PR restored the correct indoor lighting and removed the X-key title crash.
+- **Known:** a stable subset of ponytail pixels jumps +1.3 to +3.0 luma every 2-3 frames (47 % of
+  hair pixels +2 at one jump, only 6 % -2); strict A-B-A pixels 1.56 % mean / 6.25 % worst triple.
+  The matte wall moves ~0.08 luma/frame and a hard TV cut is uncorrelated (r = -0.13). Excluded:
+  exposure pair (two written copies stable), TV content, vertex-stride rebind, image-store typing,
+  one-draw frames, and the view clamp. The CPU-written 64x320 strand-width table was **constant**
+  over 30 consecutive dumps, so it is not itself the toggling value. Top live candidates: stale
+  strand-simulation/visibility buffers, hair tile classification/indirect resolve, then the shadow
+  temporal resolve (lower rank; its known shape is a 1-in-30 whole-region dropout).
+- **Next:** a `pixprobe` at the actual ponytail points (the first attempt lost the device mid-frame),
+  or a look-back ring + 60-frame burst without the probe; no code change until the writer is named.
+  Do not disable stochastic transparency or force refills as a "fix".
+- **Start:** `docs/learnings/hair-flicker.md`; `VKtory-capture/hair-flicker-plot.png`,
+  `hair-dumps/`, `hair-ab-*`, `hair-probe2/`.
+
 ### 8 GB cards: textures refused and refill thrash
 - **Goal:** the title stays playable on 8 GB cards: what does not fit is evicted or placed elsewhere, never left empty
   (README "Supported hardware": changes that fit less memory are welcome, no separate low-memory design).
@@ -458,6 +476,10 @@ to translate or compile new shaders are exempt and reported separately.
   - Descriptor limits: every stage counts 12,910,592 resources against `maxPerStageResources` 8,388,606
     (`VkGraphicsPipelineCreateInfo-layout-01688`, `VkComputePipelineCreateInfo-layout-01687`,
     `VkRayTracingPipelineCreateInfoKHR-layout-03428`); owner "Descriptor heap as one array, not seven typed ones".
+    **Fork PR #5 (`da3c558`, still open):** two mutable family bindings remove all three in a house
+    validation run **when `dxil-probe` is rebuilt from that PR's `probe.cpp`** (with the stale shared
+    probe it reports a false `07988` and faults). Only `06409` remains; the PR needs a rebase onto
+    current main after PR #1 and the picture gate / A-B-B-A are still outstanding.
   - A 128 GiB buffer; the device maximum is 4 GiB (`VkBufferCreateInfo-size-06409`). Splitting the window into
     2 GiB sparse buffers at contiguous capture addresses works mechanically (one bias), but a title storage view of
     2 GiB + 64 KiB starts at a segment boundary and crosses the seam (`VkDescriptorAddressInfoEXT-range-08045`,
@@ -1568,3 +1590,27 @@ Route today: console RDNA ISA -> victory-shader -> DXIL -> dxil-spirv -> SPIR-V 
 - Present downscale uses an area filter in linear light instead of one bilinear blit (0.09-0.25 ms).
 - Async screenshots (12-37 us on the present thread), frame flight recorder, loud-fail sink with strict mode,
   shader store in one SQLite database per translator key.
+
+## Continuation fork maintenance (2026-12-03)
+
+The upstream repo is gone; this file is maintained in `TheRifai/VKtory`. Decisions after testing on
+the reference card (RX 9070 XT / RADV 26.3.1, GE-Proton11-16, save `rt3`, warm store):
+
+- **Merged PR #1** (`250c459`, revert of `9c21137`): restores the maintainer-approved indoor
+  lighting (TV-masked MAE 3.6 against the reference image vs 63.6 on the clamp build; 0.35 % vs
+  5.12 % clipped pixels), removes the X-key title crash (main 4/4 crashes, PR none), A/B/B/A
+  ordering holds, no new VUID. Evidence: `VKtory-capture/pr1-comment.md`, `revert-aba2-*`,
+  `pr1-correct-lighting.mp4`.
+- **Merged PR #3** (`21baaba`): RADV selection by driver ID; builds, house validation reached the
+  world with the unchanged four known VUIDs. Cannot validate the handheld APU claims on the card.
+- **Closed PR #4** (`0a8afa0`, three slot threads) without merging: the ignored equivalence test
+  passes (3 tests) and the synthetic microbenchmark shows 18.3 -> 8.5 ns/read, but interleaved
+  house A/B/B/A gave A 34.6/35.3 ms vs B 34.8/36.0 ms mean frame time, i.e. no in-game win for a
+  new rayon/crossbeam path. Evidence: `VKtory-capture/pr4-perf/`.
+- **PR #5** kept open with a rebase request (two-family mutable descriptors): with a rebuilt
+  `dxil-probe` the three `maxPerStageResources` VUIDs are gone and one house run had no device loss,
+  but it still carries the clamp-era picture regression and needs gate + A/B/B-A on the new main.
+- Repo activity watcher `aut_23acd760f001gI0Z5pYj6XwYzc` checks PRs, issues, issue/review comments,
+  commits and releases hourly and prompts this session to test and respond; discussions are disabled
+  on this repo (REST 410) and are recorded as such. Old-upstream-return watcher
+  `aut_23892ccb8001ruH2u2hGftbW30` remains active (still HTTP 404).
