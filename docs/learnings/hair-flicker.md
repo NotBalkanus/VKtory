@@ -67,8 +67,11 @@ restores the correct indoor lighting, it does not cause or cure the hair signal.
 - `shot.texcheck` and scripted F9 both stalled the 60-shot burst (15-18 shots, no tlring marks); do
   not use them for this capture.
 - `shot.probe` at the ponytail (`0.052 0.810`, `0.078 0.833`, `hair-probe2/`): the probe frame lost
-  the device with a GPUVM fault at op 1171 (before the hair draw), so it named no writer. The earlier
-  probe at higher points (`hair-probe/`) completed but sampled the head, not the ponytail.
+  the device with a GPUVM fault at op 1171 (before the hair draw), so it named no writer. Two more
+  probes on merged main `d9fd712` with a single point and 4-texel square (`hair-probe3/`) also lost
+  the device (`0xffff80001efff000` READ_INVALID) after 237 and 197 lines. The earlier probe at
+  higher points (`hair-probe/`) completed but sampled the head, not the ponytail. Pixel history is
+  therefore not usable here without first understanding that fault; do not keep rerunning it.
 
 ## Next measurement
 
